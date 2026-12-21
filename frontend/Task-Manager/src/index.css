@@ -13,6 +13,11 @@
 @layer base {
   html {
     font-family: var(--font-family);
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   body,
@@ -21,6 +26,16 @@
   select,
   textarea {
     font-family: var(--font-family);
+  }
+
+  select option {
+    background-color: #ffffff;
+    color: #1e293b;
+  }
+
+  .dark select option {
+    background-color: #1e293b;
+    color: #f1f5f9;
   }
 
   body{
