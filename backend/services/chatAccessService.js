@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Conversation from "../models/Conversation.js";
 import User from "../models/User.js";
 import Task from "../models/Task.js";
+import { canUserAccessTask } from "./workspaceAccessService.js";
 
 export const createChatError = (status, message) =>
   Object.assign(new Error(message), { status });
@@ -52,7 +53,10 @@ export async function getConversationAccess(
     canSend = canSend && count === 2;
   } else {
     task = await Task.findById(conversation.taskId).session(session);
-    if (!canAccessTask(task, user)) throw createChatError(403, "Access denied");
+    const allowed = task?.projectId
+      ? (await canUserAccessTask(task, user)).allowed
+      : canAccessTask(task, user);
+    if (!allowed) throw createChatError(403, "Access denied");
   }
   if (lock) {
     // Writes serialize send with deletion, role changes and reassignment across

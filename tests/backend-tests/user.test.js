@@ -155,7 +155,7 @@ describe("PATCH /api/users/:id/role", () => {
 // DELETE USER
 // ──────────────────────────────────────────
 describe("DELETE /api/users/:id", () => {
-  it("should delete user and cascade tasks", async () => {
+  it("should deactivate user while preserving created tasks (P0-01)", async () => {
     const admin = await createTestAdmin();
     const user = await createTestUser({ email: "todelete@example.com" });
     const token = getAuthToken(admin);
@@ -170,9 +170,9 @@ describe("DELETE /api/users/:id", () => {
 
     expect(res.status).toBe(200);
 
-    // Verify tasks created by user are deleted
+    // P0-01: Tasks created by user MUST be preserved for project history
     const remainingTasks = await Task.countDocuments({ createdBy: user._id });
-    expect(remainingTasks).toBe(0);
+    expect(remainingTasks).toBe(2);
   });
 
   it("should return 403 when trying to delete an admin", async () => {

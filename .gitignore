@@ -39,9 +39,9 @@ pnpm-debug.log*
 .vercel/
 .sixth/
 
-# Local documents and design prototypes (existing repository convention)
-docs/
-design/
+# Local documents and design prototypes (anchored to repo root so src/components/docs/ is tracked)
+/docs/
+/design/
 
 # OS and IDE metadata
 .DS_Store

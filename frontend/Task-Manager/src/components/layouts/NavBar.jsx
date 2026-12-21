@@ -1,15 +1,23 @@
 import React from "react";
 import SideMenu from "./SideMenu";
 import { HiOutlineMenu, HiOutlineX, HiOutlineSun, HiOutlineMoon } from "react-icons/hi";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useContext, useState, useEffect } from "react";
 import { MdTaskAlt } from "react-icons/md";
+import { LuChevronRight, LuSearch } from "react-icons/lu";
 import { UserContext } from "../../context/userContext";
+import { useWorkspace } from "../../context/workspaceContext";
+import { getAppLanguage } from "../../utils/appLanguage";
 import NotificationDropdown from "./NotificationDropdown";
+import WorkspaceIcon from "../workspace/WorkspaceIcon";
+import CommandPalette from "../workspace/CommandPalette";
 
 export default function NavBar({ activeMenu }) {
   const { user } = useContext(UserContext);
+  const { activeWorkspace } = useWorkspace();
+  const location = useLocation();
   const [openSideMenu, setOpenSideMenu] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
     if (typeof window !== "undefined") {
       const savedTheme = localStorage.getItem("theme");
@@ -32,12 +40,18 @@ export default function NavBar({ activeMenu }) {
     }
   }, [isDarkMode]);
 
-  const [isVietnamese, setIsVietnamese] = useState(() => {
-    if (typeof window !== "undefined") {
-      return document.cookie.includes("googtrans=/en/vi");
-    }
-    return false;
-  });
+  const [isVietnamese] = useState(() => getAppLanguage() === "vi");
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const toggleDarkMode = () => setIsDarkMode(!isDarkMode);
 
@@ -91,9 +105,52 @@ export default function NavBar({ activeMenu }) {
           <MdTaskAlt className="text-blue-600 text-3xl" />
           <h2 className="text-lg font-bold text-black dark:text-white">Task Manager</h2>
         </button>
+
+        {activeWorkspace && location.pathname.startsWith("/w/") && (
+          <div className="hidden sm:flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 border-l border-gray-200 dark:border-slate-700 pl-4">
+            <button
+              type="button"
+              onClick={() => navigate(`/w/${activeWorkspace.slug}`)}
+              className="inline-flex items-center gap-1.5 hover:text-blue-600 dark:hover:text-blue-400 font-medium text-gray-700 dark:text-gray-200 transition-colors"
+            >
+              <WorkspaceIcon
+                name={
+                  activeWorkspace.icon === "rocket"
+                    ? "building"
+                    : activeWorkspace.icon
+                }
+                type="workspace"
+                className="text-base text-blue-700 dark:text-blue-400"
+              />
+              <span>{activeWorkspace.name}</span>
+            </button>
+            {activeMenu?.startsWith("project:") && (
+              <>
+                <LuChevronRight className="text-sm text-gray-400" />
+                <span className="font-semibold text-blue-600 dark:text-blue-400">
+                  {activeMenu.replace("project:", "")}
+                </span>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-4">
+        {/* Quick Search (Ctrl+K) */}
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          className="hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-700/60 text-sm text-gray-500 dark:text-gray-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+          aria-label="Open command search"
+        >
+          <LuSearch className="text-base" />
+          <span>Search...</span>
+          <kbd className="text-xs px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 text-gray-400">
+            Ctrl+K
+          </kbd>
+        </button>
+
         {/* Language Toggle Button */}
         <button
           onClick={toggleLanguage}
@@ -119,6 +176,11 @@ export default function NavBar({ activeMenu }) {
           <SideMenu activeMenu={activeMenu} />
         </div>
       )}
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+      />
     </div>
   );
 }

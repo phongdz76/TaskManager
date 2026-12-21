@@ -132,7 +132,12 @@ export default function NewChatDialog({ onClose, onOpen }) {
         onKeyDown={handleDialogKeyDown}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h2 id="new-chat-title" className="text-lg font-bold">
+          <h2
+            id="new-chat-title"
+            lang="vi"
+            translate="no"
+            className="notranslate text-lg font-bold"
+          >
             Cuộc trò chuyện mới
           </h2>
           <button

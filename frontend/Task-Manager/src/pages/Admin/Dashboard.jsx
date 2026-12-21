@@ -30,6 +30,15 @@ import moment from "moment";
 import Pagination from "../../components/Pagination";
 import PageContainer from "../../components/common/PageContainer";
 import PageLoader from "../../components/common/PageLoader";
+import RecentProjectsSection from "../../components/workspace/RecentProjectsSection";
+import {
+  JIRA_BADGE_BASE,
+  JIRA_PRIORITY_BADGE_BASE,
+  JIRA_PRIORITY_STYLES,
+  JIRA_STATUS_STYLES,
+  getPriorityLabel,
+  getStatusLabel,
+} from "../../utils/taskBadge";
 
 const SummaryCard = ({ title, value, icon, bgColor, textColor }) => (
   <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-[0_2px_10px_rgba(0,0,0,0.04)] border border-gray-100 dark:border-slate-700 flex items-center justify-between hover:shadow-lg transition-shadow duration-300">
@@ -224,6 +233,8 @@ export default function Dashboard() {
               />
             </div>
 
+            <RecentProjectsSection />
+
             {/* Charts Section */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8">
               {/* Task Distribution Pie Chart */}
@@ -383,7 +394,7 @@ export default function Dashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {dashboardData.recentTasks?.length > 0 ? (
+                    {dashboardData?.recentTasks?.length > 0 ? (
                       dashboardData.recentTasks.map((task) => (
                         <tr
                           key={task._id}
@@ -419,30 +430,22 @@ export default function Dashboard() {
                           </td>
                           <td className="py-4 px-4 align-top">
                             <span
-                              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${
-                                task.status === "Pending"
-                                  ? "bg-yellow-50 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-700/50"
-                                  : task.status === "In-Progress"
-                                    ? "bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-700/50"
-                                    : "bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 border-green-200 dark:border-green-700/50"
+                              className={`${JIRA_BADGE_BASE} ${
+                                JIRA_STATUS_STYLES[task.status] ||
+                                "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"
                               }`}
                             >
-                              {task.status === "In-Progress"
-                                ? "In Progress"
-                                : task.status}
+                              {getStatusLabel(task.status)}
                             </span>
                           </td>
                           <td className="py-4 px-4 align-top">
                             <span
-                              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${
-                                task.priority === "Low"
-                                  ? "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-700/50"
-                                  : task.priority === "Medium"
-                                    ? "bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-700/50"
-                                    : "bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-700/50"
+                              className={`${JIRA_PRIORITY_BADGE_BASE} ${
+                                JIRA_PRIORITY_STYLES[task.priority] ||
+                                "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"
                               }`}
                             >
-                              {task.priority}
+                              {getPriorityLabel(task.priority)}
                             </span>
                           </td>
                           <td className="py-4 px-4 align-top text-sm text-gray-500 dark:text-gray-400 font-medium">

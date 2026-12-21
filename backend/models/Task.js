@@ -29,7 +29,14 @@ const taskSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["Pending", "In-Progress", "Completed"],
+      enum: [
+        "Pending",
+        "In-Progress",
+        "Code-Review",
+        "Ready-for-QA",
+        "Testing",
+        "Completed",
+      ],
       default: "Pending",
     },
     startDate: {
@@ -66,6 +73,96 @@ const taskSchema = new mongoose.Schema(
     isPinned: {
       type: Boolean,
       default: false,
+    },
+    workspaceId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Workspace",
+      default: null,
+      index: true,
+    },
+    projectId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Project",
+      default: null,
+      index: true,
+    },
+    issueKey: {
+      type: String,
+      default: null,
+      index: true,
+    },
+    issueType: {
+      type: String,
+      enum: ["Task", "Bug", "Story", "Epic"],
+      default: "Task",
+    },
+    labels: [
+      {
+        type: String,
+        trim: true,
+        maxlength: 40,
+      },
+    ],
+    order: {
+      type: Number,
+      default: 0,
+    },
+    parentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Task",
+      default: null,
+      index: true,
+    },
+    sprintId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Sprint",
+      default: null,
+      index: true,
+    },
+    storyPoints: {
+      type: Number,
+      default: null,
+      min: 0,
+      max: 100,
+    },
+    severity: {
+      type: String,
+      enum: ["Low", "Medium", "High", "Critical"],
+      default: "Medium",
+    },
+    acceptanceCriteria: {
+      type: String,
+      default: "",
+      maxlength: 2000,
+    },
+    isBlocked: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    blockedReason: {
+      type: String,
+      default: "",
+      maxlength: 500,
+    },
+    rejectionReason: {
+      type: String,
+      default: "",
+      maxlength: 500,
+    },
+    reviewerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    qaAssigneeId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    deletedAt: {
+      type: Date,
+      default: null,
     },
   },
   { timestamps: true },

@@ -39,9 +39,17 @@ import PrivateRoute from "./routes/PrivateRoute";
 
 // Context
 import UserProvider, { UserContext } from "./context/userContext";
+import WorkspaceProvider from "./context/workspaceContext";
 import ChatProvider from "./context/chatContext";
 import ChatPage from "./pages/Chat/ChatPage";
 import FloatingChatDock from "./components/chat/FloatingChatDock";
+
+// Unified Workspace / Project Pages
+import WorkspaceOverviewPage from "./pages/Workspace/WorkspaceOverviewPage";
+import WorkspaceSettingsPage from "./pages/Workspace/WorkspaceSettingsPage";
+import ProjectBoardPage from "./pages/Workspace/ProjectBoardPage";
+import DocumentPage from "./pages/Workspace/DocumentPage";
+import WorkspaceTrashPage from "./pages/Workspace/WorkspaceTrashPage";
 
 function StartupRedirect() {
   const { user, loading } = useContext(UserContext);
@@ -80,17 +88,54 @@ export default function App() {
       <div>
         <Toaster position="top-right" />
         <Router>
-          <ChatProvider>
-            <Routes>
-              {/* Auth Routes */}
-              <Route path="/" element={<StartupRedirect />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/register" element={<SignUp />} />
-              <Route path="/forgot-password" element={<ForgotPassword />} />
-              <Route path="/reset-password" element={<ResetPassword />} />
-              <Route path="/oauth-callback" element={<OAuthCallback />} />
+          <WorkspaceProvider>
+            <ChatProvider>
+              <Routes>
+                {/* Auth Routes */}
+                <Route path="/" element={<StartupRedirect />} />
+                <Route path="/login" element={<Login />} />
+                <Route path="/register" element={<SignUp />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path="/oauth-callback" element={<OAuthCallback />} />
 
-              {/* Admin Routes */}
+                {/* Unified Workspace & Project Routes (Role-agnostic URLs) */}
+                <Route element={<PrivateRoute />}>
+                  <Route
+                    path="/w/:workspaceSlug"
+                    element={<WorkspaceOverviewPage />}
+                  />
+                  <Route
+                    path="/w/:workspaceSlug/settings"
+                    element={<WorkspaceSettingsPage />}
+                  />
+                  <Route
+                    path="/w/:workspaceSlug/p/:projectKey"
+                    element={<ProjectBoardPage />}
+                  />
+                  <Route
+                    path="/w/:workspaceSlug/docs/:docId"
+                    element={<DocumentPage />}
+                  />
+                  <Route
+                    path="/w/:workspaceSlug/trash"
+                    element={<WorkspaceTrashPage />}
+                  />
+                  <Route
+                    path="/w/:workspaceSlug/tasks/:id"
+                    element={<ViewTaskDetails />}
+                  />
+                  <Route
+                    path="/w/:workspaceSlug/tasks/:id/edit"
+                    element={<UserEditTask />}
+                  />
+                  <Route
+                    path="/w/:workspaceSlug/create-task"
+                    element={<UserCreateTask />}
+                  />
+                </Route>
+
+                {/* Legacy Admin Routes (preserved for backward compatibility) */}
               <Route element={<PrivateRoute allowedRoles={["admin"]} />}>
                 <Route path="/admin/dashboard" element={<AdminDashboard />} />
                 <Route
@@ -138,10 +183,11 @@ export default function App() {
                 />
               </Route>
 
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-            <FloatingChatDock />
-          </ChatProvider>
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+              <FloatingChatDock />
+            </ChatProvider>
+          </WorkspaceProvider>
         </Router>
       </div>
     </UserProvider>
