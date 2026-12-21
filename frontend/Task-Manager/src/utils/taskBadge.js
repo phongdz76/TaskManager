@@ -96,6 +96,7 @@ export function getPriorityLabel(priority, lang = getAppLanguage()) {
 }
 
 export const JIRA_BADGE_BASE =
-  "notranslate inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold border whitespace-nowrap";
+  "notranslate inline-flex items-center justify-center min-w-[84px] px-2.5 py-0.5 rounded text-xs font-semibold border whitespace-nowrap";
 
-export const JIRA_PRIORITY_BADGE_BASE = JIRA_BADGE_BASE;
+export const JIRA_PRIORITY_BADGE_BASE =
+  "notranslate inline-flex items-center justify-center min-w-[84px] px-2.5 py-0.5 rounded text-xs font-semibold border whitespace-nowrap";
