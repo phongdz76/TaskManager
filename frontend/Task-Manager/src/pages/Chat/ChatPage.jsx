@@ -62,8 +62,10 @@ export default function ChatPage() {
               </button>
               <button
                 type="button"
+                lang="vi"
+                translate="no"
                 onClick={() => setShowNewChatDialog(true)}
-                className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+                className="notranslate flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 <LuPlus size={18} />
                 Cuộc trò chuyện mới

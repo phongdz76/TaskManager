@@ -1,8 +1,9 @@
 import React from "react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "../../test-utils.jsx";
 import TeamMembersView from "@frontend/components/team/TeamMembersView.jsx";
 import axiosInstance from "@frontend/utils/axiosInstance.js";
+import { ChatContext } from "@frontend/context/chatContext.jsx";
 
 // Mock dependencies
 vi.mock("@frontend/hooks/useUserAuth.jsx", () => ({
@@ -51,6 +52,36 @@ describe("TeamMembersView Component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
+
+  afterEach(() => {
+    document.cookie = "googtrans=; max-age=0; path=/";
+  });
+
+  it.each([
+    ["en", "Message", "Opening..."],
+    ["vi", "Nhắn tin", "Đang mở..."],
+  ])(
+    "uses %s for the message button and its opening state",
+    async (language, label, openingLabel) => {
+      document.cookie = `googtrans=/en/${language}; path=/`;
+      axiosInstance.get.mockResolvedValueOnce({
+        data: { teamMembers: [mockTeamMembers[0]] },
+      });
+      const openDirect = vi.fn(() => new Promise(() => {}));
+      render(
+        <ChatContext.Provider value={{ openDirect }}>
+          <TeamMembersView activeMenu="Team Members" />
+        </ChatContext.Provider>,
+      );
+
+      const button = await screen.findByRole("button", { name: label });
+      expect(button).toHaveAttribute("lang", language);
+      expect(button).toHaveAttribute("translate", "no");
+      fireEvent.click(button);
+      expect(openDirect).toHaveBeenCalledWith("user1");
+      expect(screen.getByRole("button", { name: openingLabel })).toBeDisabled();
+    },
+  );
 
   it("should render loading state initially", () => {
     axiosInstance.get.mockImplementation(() => new Promise(() => {}));

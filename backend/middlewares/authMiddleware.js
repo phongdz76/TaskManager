@@ -17,6 +17,12 @@ export const protect = async (req, res, next) => {
           .json({ message: "Not authorized, user not found" });
       }
 
+      if (user.isActive === false) {
+        return res
+          .status(401)
+          .json({ message: "Account has been deactivated" });
+      }
+
       req.user = user;
       return next();
     } else {

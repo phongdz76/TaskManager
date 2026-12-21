@@ -1,10 +1,54 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { FiBell } from "react-icons/fi";
+import {
+  LuBell,
+  LuCircleCheck,
+  LuListChecks,
+  LuSquarePlus,
+  LuTrash2,
+  LuUserPlus,
+} from "react-icons/lu";
 import axiosInstance from "../../utils/axiosInstance";
 import { API_PATHS } from "../../utils/apiPaths";
 import moment from "moment";
 import toast from "react-hot-toast";
+
+const getNotificationIcon = (type) => {
+  switch (type) {
+    case "task_created":
+      return {
+        Icon: LuSquarePlus,
+        cls: "bg-blue-50 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400",
+      };
+    case "task_assigned":
+      return {
+        Icon: LuUserPlus,
+        cls: "bg-indigo-50 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-400",
+      };
+    case "checklist_completed":
+      return {
+        Icon: LuListChecks,
+        cls: "bg-emerald-50 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400",
+      };
+    case "progress_updated":
+      return {
+        Icon: LuCircleCheck,
+        cls: "bg-teal-50 text-teal-600 dark:bg-teal-900/40 dark:text-teal-400",
+      };
+    case "task_deleted":
+    case "user_deleted":
+      return {
+        Icon: LuTrash2,
+        cls: "bg-red-50 text-red-600 dark:bg-red-900/40 dark:text-red-400",
+      };
+    default:
+      return {
+        Icon: LuBell,
+        cls: "bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-gray-300",
+      };
+  }
+};
 
 export default function NotificationDropdown() {
   const [notifications, setNotifications] = useState([]);
@@ -109,14 +153,23 @@ export default function NotificationDropdown() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-gray-200 dark:border-slate-700 z-50 overflow-hidden flex flex-col max-h-[80vh]">
-          <div className="p-4 border-b border-gray-200 dark:border-slate-700 flex justify-between items-center bg-gray-50 dark:bg-slate-900/50">
-            <h3 className="font-bold text-gray-800 dark:text-gray-100">Notifications</h3>
+        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-gray-200/90 dark:border-slate-700 z-50 overflow-hidden flex flex-col max-h-[75vh]">
+          <div className="px-4 py-3 border-b border-gray-100 dark:border-slate-700 flex justify-between items-center">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">
+                Notifications
+              </h3>
+              {unreadCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-xs font-semibold">
+                  {unreadCount}
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-3">
               {unreadCount > 0 && (
                 <button
                   onClick={handleMarkAllAsRead}
-                  className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-medium"
+                  className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium"
                 >
                   Mark all as read
                 </button>
@@ -126,7 +179,7 @@ export default function NotificationDropdown() {
                 <button
                   onClick={openClearAllConfirmModal}
                   disabled={isClearingAll}
-                  className="text-xs text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 font-medium disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="text-xs text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 font-medium disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
                 >
                   {isClearingAll ? "Clearing..." : "Clear all"}
                 </button>
@@ -134,38 +187,54 @@ export default function NotificationDropdown() {
             </div>
           </div>
 
-          <div className="overflow-y-auto flex-1 p-2 space-y-1 custom-scrollbar">
+          <div className="overflow-y-auto flex-1 thin-scrollbar divide-y divide-gray-100 dark:divide-slate-700/70">
             {notifications.length === 0 ? (
-              <div className="p-6 text-center text-gray-500 dark:text-gray-400 text-sm">
+              <div className="py-10 px-6 text-center text-gray-400 dark:text-gray-500 text-sm">
                 You have no notifications.
               </div>
             ) : (
-              notifications.map((notification) => (
-                <div
-                  key={notification._id}
-                  onClick={() =>
-                    handleMarkAsRead(notification._id, notification.isRead)
-                  }
-                  className={`p-3 rounded-md cursor-pointer transition-colors duration-150 ${
-                    notification.isRead
-                      ? "bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700"
-                      : "bg-blue-50/60 dark:bg-blue-900/30 border-l-4 border-blue-500 hover:bg-blue-100/50 dark:hover:bg-blue-900/50"
-                  }`}
-                >
-                  <p
-                    className={`text-sm ${
+              notifications.map((notification) => {
+                const { Icon, cls } = getNotificationIcon(notification.type);
+                return (
+                  <div
+                    key={notification._id}
+                    onClick={() =>
+                      handleMarkAsRead(notification._id, notification.isRead)
+                    }
+                    className={`flex items-start gap-3 px-4 py-3 cursor-pointer transition-colors duration-150 ${
                       notification.isRead
-                        ? "text-gray-600 dark:text-gray-300"
-                        : "text-gray-900 dark:text-white font-medium"
+                        ? "bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/50"
+                        : "bg-blue-50/35 dark:bg-blue-900/15 hover:bg-blue-50/70 dark:hover:bg-blue-900/30"
                     }`}
                   >
-                    {notification.message}
-                  </p>
-                  <span className="text-xs text-gray-400 mt-1 block">
-                    {moment(notification.createdAt).fromNow()}
-                  </span>
-                </div>
-              ))
+                    <div
+                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${cls}`}
+                    >
+                      <Icon className="text-base" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-sm leading-snug ${
+                          notification.isRead
+                            ? "text-gray-600 dark:text-gray-300 font-normal"
+                            : "text-gray-900 dark:text-gray-100 font-medium"
+                        }`}
+                      >
+                        {notification.message}
+                      </p>
+                      <span className="text-xs text-gray-400 dark:text-gray-500 mt-1 block">
+                        {moment(notification.createdAt).fromNow()}
+                      </span>
+                    </div>
+                    {!notification.isRead && (
+                      <span
+                        className="w-2 h-2 rounded-full bg-blue-600 mt-2 shrink-0"
+                        aria-label="Unread"
+                      />
+                    )}
+                  </div>
+                );
+              })
             )}
           </div>
         </div>

@@ -207,16 +207,37 @@ export const deleteUser = async (req, res) => {
       return res.status(403).json({ message: "Cannot delete admin accounts" });
     }
 
-    // Delete tasks created by this user, and unassign them from tasks they were assigned to
+    // P0-01: Soft-deactivate user instead of hard-deleting tasks they created,
+    // preserving full issue history, authorship, and project totals.
+    const { reassignTo } = req.body || {};
     const affectedTasks = await Task.find({
       $or: [{ createdBy: user._id }, { assignedTo: user._id }],
     }).select("_id");
-    await Task.deleteMany({ createdBy: user._id });
+
+    // Optionally transfer open assigned tasks to another active user
+    if (reassignTo && mongoose.isValidObjectId(reassignTo)) {
+      const targetUser = await User.findOne({
+        _id: reassignTo,
+        isActive: { $ne: false },
+      });
+      if (targetUser) {
+        await Task.updateMany(
+          { assignedTo: user._id, status: { $ne: "Completed" } },
+          { $addToSet: { assignedTo: targetUser._id } },
+        );
+      }
+    }
+
+    // Remove deactivated user from open task assignees while keeping createdBy & history intact
     await Task.updateMany(
-      { assignedTo: user._id },
+      { assignedTo: user._id, status: { $ne: "Completed" } },
       { $pull: { assignedTo: user._id } },
     );
-    await User.findByIdAndDelete(req.params.id);
+
+    user.isActive = false;
+    user.deactivatedAt = new Date();
+    await user.save();
+
     await syncUserChats(user._id, {
       deleted: true,
       taskIds: affectedTasks.map((task) => task._id),
@@ -224,11 +245,13 @@ export const deleteUser = async (req, res) => {
 
     await createNotification(
       req.user._id,
-      `User ${user.username} deleted successfully`,
+      `User ${user.username} deactivated successfully (issue history preserved)`,
       "user_deleted",
     );
 
-    res.status(200).json({ message: "User deleted successfully" });
+    res.status(200).json({
+      message: "User deactivated successfully; authored issues preserved",
+    });
   } catch (error) {
     res.status(500).json({ message: "Server error" });
   }

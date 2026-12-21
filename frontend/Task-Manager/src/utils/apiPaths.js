@@ -41,6 +41,9 @@ export const API_PATHS = {
     UPDATE: (taskId) => `/api/tasks/${taskId}`,
     DELETE: (taskId) => `/api/tasks/${taskId}`,
     UPDATE_STATUS: (taskId) => `/api/tasks/${taskId}/status`,
+    MOVE: (taskId) => `/api/tasks/${taskId}/move`,
+    ACTIVITY: (taskId) => `/api/tasks/${taskId}/activity`,
+    SEARCH: "/api/tasks/search",
     UPDATE_CHECKLIST: (taskId) => `/api/tasks/${taskId}/todo`,
     DASHBOARD_DATA: "/api/tasks/dashboard-data",
     USER_DASHBOARD_DATA: "/api/tasks/user-dashboard-data",
@@ -65,6 +68,50 @@ export const API_PATHS = {
   IMAGES: {
     UPLOAD_IMAGE: "/api/auth/upload-image",
     UPLOAD_GENERAL_IMAGE: "/api/upload/image",
+  },
+
+  WORKSPACES: {
+    LIST: "/api/workspaces",
+    CREATE: "/api/workspaces",
+    BY_ID: (workspaceId) => `/api/workspaces/${workspaceId}`,
+    UPDATE: (workspaceId) => `/api/workspaces/${workspaceId}`,
+    DELETE: (workspaceId) => `/api/workspaces/${workspaceId}`,
+    MEMBERS: (workspaceId) => `/api/workspaces/${workspaceId}/members`,
+    MEMBER: (workspaceId, userId) =>
+      `/api/workspaces/${workspaceId}/members/${userId}`,
+    INVITES: (workspaceId) => `/api/workspaces/${workspaceId}/invites`,
+    REVOKE_INVITE: (workspaceId, inviteId) =>
+      `/api/workspaces/${workspaceId}/invites/${inviteId}`,
+    ACCEPT_INVITE: (token) => `/api/workspaces/invites/${token}/accept`,
+    PROJECTS: (workspaceId) => `/api/workspaces/${workspaceId}/projects`,
+    DOCS: (workspaceId) => `/api/workspaces/${workspaceId}/docs`,
+  },
+
+  PROJECTS: {
+    BY_ID: (projectId) => `/api/projects/${projectId}`,
+    UPDATE: (projectId) => `/api/projects/${projectId}`,
+    DELETE: (projectId) => `/api/projects/${projectId}`,
+    MEMBERS: (projectId) => `/api/projects/${projectId}/members`,
+    MEMBER: (projectId, userId) =>
+      `/api/projects/${projectId}/members/${userId}`,
+    SPRINTS: (projectId) => `/api/projects/${projectId}/sprints`,
+  },
+
+  DOCS: {
+    BY_ID: (docId) => `/api/docs/${docId}`,
+    UPDATE: (docId) => `/api/docs/${docId}`,
+    DELETE: (docId) => `/api/docs/${docId}`,
+    RESTORE: (docId) => `/api/docs/${docId}/restore`,
+    RESTORE_VERSION: (docId, versionId) =>
+      `/api/docs/${docId}/versions/${versionId}/restore`,
+    LINKS: (docId) => `/api/docs/${docId}/links`,
+    UNLINK: (docId, taskId) => `/api/docs/${docId}/links/${taskId}`,
+    BY_TASK: (taskId) => `/api/docs/by-task/${taskId}`,
+  },
+
+  SPRINTS: {
+    UPDATE: (sprintId) => `/api/sprints/${sprintId}`,
+    DELETE: (sprintId) => `/api/sprints/${sprintId}`,
   },
 };
 

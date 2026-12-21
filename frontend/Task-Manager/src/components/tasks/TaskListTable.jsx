@@ -1,18 +1,13 @@
 import React, { useState } from "react";
 import moment from "moment";
 import { FaEdit, FaEye, FaThumbtack, FaTrash, FaUser } from "react-icons/fa";
-
-const STATUS_STYLES = {
-  Pending: "bg-yellow-50 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-500 border-yellow-200 dark:border-yellow-700/50",
-  "In-Progress": "bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-700/50",
-  Completed: "bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 border-green-200 dark:border-green-700/50",
-};
-
-const PRIORITY_STYLES = {
-  Low: "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-700/50",
-  Medium: "bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-700/50",
-  High: "bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-700/50",
-};
+import {
+  JIRA_PRIORITY_BADGE_BASE,
+  JIRA_PRIORITY_STYLES,
+  JIRA_STATUS_STYLES,
+  getPriorityLabel,
+  getStatusLabel,
+} from "../../utils/taskBadge";
 
 const getStatusBasedProgress = (task) => {
   const rawProgress =
@@ -218,29 +213,35 @@ export default function TaskListTable({
                         onStatusChange?.(task._id, e.target.value)
                       }
                       disabled={typeof onStatusChange !== "function"}
-                      className={`appearance-none px-2.5 py-1 rounded-full text-xs font-medium border outline-none transition-colors ${
-                        STATUS_STYLES[task.status] ||
-                        "bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"
+                      className={`notranslate appearance-none px-2.5 py-1 rounded text-xs font-semibold border outline-none transition-colors ${
+                        JIRA_STATUS_STYLES[task.status] ||
+                        "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"
                       } ${
                         typeof onStatusChange === "function"
                           ? "cursor-pointer"
                           : "cursor-not-allowed opacity-60"
                       }`}
                     >
-                      <option value="Pending">Pending</option>
-                      <option value="In-Progress">In Progress</option>
-                      <option value="Completed">Completed</option>
+                      <option value="Pending">
+                        {getStatusLabel("Pending")}
+                      </option>
+                      <option value="In-Progress">
+                        {getStatusLabel("In-Progress")}
+                      </option>
+                      <option value="Completed">
+                        {getStatusLabel("Completed")}
+                      </option>
                     </select>
                   </td>
 
                   <td className="py-4 px-4 align-top">
                     <span
-                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${
-                        PRIORITY_STYLES[task.priority] ||
-                        "bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"
+                      className={`${JIRA_PRIORITY_BADGE_BASE} ${
+                        JIRA_PRIORITY_STYLES[task.priority] ||
+                        "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"
                       }`}
                     >
-                      {task.priority}
+                      {getPriorityLabel(task.priority)}
                     </span>
                   </td>
 

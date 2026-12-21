@@ -19,6 +19,15 @@ import axiosInstance from "../../utils/axiosInstance";
 import { API_PATHS } from "../../utils/apiPaths";
 import PageContainer from "../common/PageContainer";
 import TaskDiscussionPanel from "../chat/TaskDiscussionPanel";
+import { RichDescriptionRenderer } from "../common/RichDescriptionEditor";
+import { LuCheck } from "react-icons/lu";
+import {
+  JIRA_PRIORITY_BADGE_BASE,
+  JIRA_PRIORITY_STYLES,
+  JIRA_STATUS_STYLES,
+  getPriorityLabel,
+  getStatusLabel,
+} from "../../utils/taskBadge";
 
 const isImageUrl = (url) => {
   if (!url) return false;
@@ -305,12 +314,13 @@ export default function TaskDetailsPage({
                   </div>
 
                   <div>
-                    <p className="text-xs uppercase tracking-wider text-gray-400 font-semibold">
+                    <p className="text-xs uppercase tracking-wider text-gray-400 font-semibold mb-1.5">
                       Description
                     </p>
-                    <p className="text-gray-700 dark:text-gray-300 mt-1 whitespace-pre-wrap">
-                      {task.description || "No description provided."}
-                    </p>
+                    <RichDescriptionRenderer
+                      content={task.description}
+                      emptyText="No description provided."
+                    />
                   </div>
 
                   <div>
@@ -385,20 +395,39 @@ export default function TaskDetailsPage({
 
                 {checklistDraft.length > 0 ? (
                   <>
-                    <div className="space-y-3">
+                    <div className="space-y-2">
                       {checklistDraft.map((item, index) => (
                         <label
                           key={`${item.text}-${index}`}
-                          className="flex items-start gap-3 p-3 rounded-xl border border-gray-100 dark:border-slate-700 hover:border-blue-100 dark:hover:border-blue-900/50 hover:bg-blue-50/40 dark:hover:bg-blue-900/20 transition-colors cursor-pointer"
+                          className={`flex items-start gap-3 p-3 rounded-xl border transition-colors cursor-pointer ${
+                            item.completed
+                              ? "bg-gray-50/80 dark:bg-slate-900/40 border-gray-100 dark:border-slate-700/70"
+                              : "bg-white dark:bg-slate-800 border-gray-100 dark:border-slate-700 hover:border-blue-200 dark:hover:border-blue-900/50 hover:bg-blue-50/30 dark:hover:bg-blue-900/20"
+                          }`}
                         >
                           <input
                             type="checkbox"
                             checked={item.completed}
                             onChange={() => handleToggleChecklistItem(index)}
-                            className="mt-1 h-4 w-4 rounded border-gray-300 dark:border-slate-600 dark:bg-slate-800 text-blue-600 focus:ring-blue-500"
+                            className="sr-only"
                           />
                           <span
-                            className={`text-sm ${item.completed ? "text-gray-500 dark:text-gray-400 line-through" : "text-gray-800 dark:text-gray-100"}`}
+                            className={`mt-0.5 w-4.5 h-4.5 rounded flex items-center justify-center border transition shrink-0 ${
+                              item.completed
+                                ? "bg-blue-600 border-blue-600 text-white"
+                                : "border-gray-300 dark:border-slate-500 bg-white dark:bg-slate-800"
+                            }`}
+                          >
+                            {item.completed && (
+                              <LuCheck className="text-xs stroke-[3]" />
+                            )}
+                          </span>
+                          <span
+                            className={`text-sm transition-colors ${
+                              item.completed
+                                ? "text-gray-400 dark:text-gray-500 line-through decoration-gray-400"
+                                : "text-gray-800 dark:text-gray-100"
+                            }`}
                           >
                             {item.text}
                           </span>
@@ -453,11 +482,17 @@ export default function TaskDetailsPage({
                       value={task.status || "Pending"}
                       onChange={(e) => handleUpdateStatus(e.target.value)}
                       disabled={updatingStatus}
-                      className={`w-full appearance-none cursor-pointer px-3 py-2.5 rounded-lg text-sm font-medium border outline-none transition-colors ${STATUS_STYLES[task.status] || "bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"}`}
+                      className={`notranslate w-full appearance-none cursor-pointer px-3 py-2 rounded text-sm font-semibold border outline-none transition-colors ${JIRA_STATUS_STYLES[task.status] || "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"}`}
                     >
-                      <option value="Pending">Pending</option>
-                      <option value="In-Progress">In Progress</option>
-                      <option value="Completed">Completed</option>
+                      <option value="Pending">
+                        {getStatusLabel("Pending")}
+                      </option>
+                      <option value="In-Progress">
+                        {getStatusLabel("In-Progress")}
+                      </option>
+                      <option value="Completed">
+                        {getStatusLabel("Completed")}
+                      </option>
                     </select>
                   </div>
 
@@ -466,9 +501,9 @@ export default function TaskDetailsPage({
                       Priority
                     </p>
                     <span
-                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${PRIORITY_STYLES[task.priority] || "bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"}`}
+                      className={`${JIRA_PRIORITY_BADGE_BASE} ${JIRA_PRIORITY_STYLES[task.priority] || "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"}`}
                     >
-                      {task.priority || "Medium"}
+                      {getPriorityLabel(task.priority || "Medium")}
                     </span>
                   </div>
 

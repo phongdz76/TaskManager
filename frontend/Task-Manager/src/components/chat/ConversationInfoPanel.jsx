@@ -7,7 +7,9 @@ export default function ConversationInfoPanel({ conversation }) {
       aria-label="Thông tin hội thoại"
       className="hidden 2xl:block w-60 shrink-0 border-l border-gray-100 dark:border-slate-700 p-5 text-sm"
     >
-      <h3 className="font-bold mb-4">Thông tin hội thoại</h3>
+      <h3 lang="vi" translate="no" className="notranslate font-bold mb-4">
+        Thông tin hội thoại
+      </h3>
       <p className="text-xs leading-5 text-gray-500 dark:text-gray-400 mb-5">
         {conversation.type === "task"
           ? "Người tạo, người được giao và quản trị viên có quyền xem thảo luận. Thành viên mới được xem toàn bộ lịch sử."

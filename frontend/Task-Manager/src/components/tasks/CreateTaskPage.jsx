@@ -21,6 +21,7 @@ import { UserContext } from "../../context/userContext";
 import moment from "moment";
 import Pagination from "../Pagination";
 import PageContainer from "../common/PageContainer";
+import RichDescriptionEditor from "../common/RichDescriptionEditor";
 import PageLoader from "../common/PageLoader";
 
 const isImageUrl = (url) => {
@@ -537,15 +538,14 @@ export default function CreateTaskPage({
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                       Description
                     </label>
-                    <textarea
+                    <RichDescriptionEditor
                       name="description"
                       value={formData.description}
                       onChange={handleChange}
-                      rows="5"
+                      rows={5}
                       maxLength={2000}
-                      placeholder="Provide a detailed description of the task..."
-                      className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/30 outline-none transition bg-gray-50/50 dark:bg-slate-900/50 focus:bg-white dark:focus:bg-slate-800 text-gray-800 dark:text-gray-100 resize-none"
-                    ></textarea>
+                      placeholder="Provide a detailed description of the task... Paste screenshots (Ctrl+V) or use - [ ] for checkboxes"
+                    />
                     <p className="text-xs text-gray-400 mt-1 text-right">
                       {formData.description.length}/2000
                     </p>

@@ -1,13 +1,57 @@
 import Task from "../models/Task.js";
+import Project from "../models/Project.js";
 import { syncTaskChat } from "../services/chatLifecycleService.js";
 import User from "../models/User.js";
 import mongoose from "mongoose";
 import { createNotification } from "./notificationController.js";
+import {
+  canUserAccessTask,
+  getAccessibleProjectsForWorkspace,
+  getAllAccessibleProjectIds,
+  getProjectAccess,
+  getWorkspaceAccess,
+} from "../services/workspaceAccessService.js";
+import {
+  getTaskActivities,
+  logActivities,
+  logActivity,
+} from "../services/activityService.js";
 
 // --- Validation constants ---
 const VALID_PRIORITIES = ["Low", "Medium", "High"];
-const VALID_STATUSES = ["Pending", "In-Progress", "Completed"];
-const MAX_PAGE_LIMIT = 100;
+const VALID_STATUSES = [
+  "Pending",
+  "In-Progress",
+  "Code-Review",
+  "Ready-for-QA",
+  "Testing",
+  "Completed",
+];
+const VALID_SEVERITIES = ["Low", "Medium", "High", "Critical"];
+const VALID_ISSUE_TYPES = ["Task", "Bug", "Story", "Epic"];
+const escapeRegex = (str = "") => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const normalizeLabels = (labels) => {
+  if (!Array.isArray(labels)) return { error: "labels must be an array" };
+  if (labels.length > 10) return { error: "Maximum 10 labels allowed" };
+  const cleaned = [];
+  const seen = new Set();
+  for (const raw of labels) {
+    if (typeof raw !== "string") {
+      return { error: "Each label must be a string" };
+    }
+    const trimmed = raw.trim().slice(0, 40);
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      cleaned.push(trimmed);
+    }
+  }
+  return { normalized: cleaned };
+};
+const MAX_PAGE_LIMIT = 500;
+const MAX_SEARCH_QUERY_LEN = 100;
 const ALLOWED_URL_PROTOCOLS = new Set(["http:", "https:"]);
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 const isValidDate = (d) => !isNaN(Date.parse(d));
@@ -167,17 +211,60 @@ const validateAndNormalizeTodoChecklist = (todoChecklist) => {
 // @access Private
 export const getTasks = async (req, res) => {
   try {
-    const { status } = req.query;
+    const {
+      status,
+      projectId,
+      workspaceId,
+      issueType,
+      label,
+      q,
+      sprintId,
+      backlog,
+      priority,
+      isBlocked,
+      assignedTo,
+    } = req.query;
     const ignorePinned = req.query.ignorePinned === "true";
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.min(
-      Math.max(parseInt(req.query.limit, 10) || 10, 1),
-      MAX_PAGE_LIMIT,
-    );
-    const skip = (page - 1) * limit;
-    let filter = {};
+    const fetchAll = req.query.limit === "all";
+    const parsedLimit = parseInt(req.query.limit, 10) || 10;
+    const limit = fetchAll ? 0 : Math.max(parsedLimit, 1);
+    const skip = fetchAll ? 0 : (page - 1) * limit;
+    let filter = { deletedAt: null };
+
+    if (backlog === "true") {
+      filter.sprintId = null;
+    } else if (sprintId && isValidObjectId(sprintId)) {
+      filter.sprintId = sprintId;
+    }
+
+    if (issueType && VALID_ISSUE_TYPES.includes(issueType)) {
+      filter.issueType = issueType;
+    }
+    if (priority && VALID_PRIORITIES.includes(priority)) {
+      filter.priority = priority;
+    }
+    if (isBlocked === "true") {
+      filter.isBlocked = true;
+    }
+    if (assignedTo && isValidObjectId(assignedTo)) {
+      filter.assignedTo = assignedTo;
+    }
+    if (label && typeof label === "string" && label.trim()) {
+      filter.labels = label.trim().slice(0, 40);
+    }
+    if (q && typeof q === "string" && q.trim()) {
+      const safeQ = q.trim().slice(0, MAX_SEARCH_QUERY_LEN);
+      const regex = new RegExp(escapeRegex(safeQ), "i");
+      filter.$or = [
+        { title: regex },
+        { issueKey: regex },
+        { description: regex },
+        { labels: regex },
+      ];
+    }
 
     if (status) {
       if (status === "Overdue") {
@@ -192,28 +279,82 @@ export const getTasks = async (req, res) => {
       }
     }
 
-    const baseUserFilter =
-      req.user.role === "admin"
-        ? {}
-        : { $or: [{ assignedTo: req.user._id }, { createdBy: req.user._id }] };
+    let baseUserFilter;
+
+    if (projectId) {
+      if (!isValidObjectId(projectId)) {
+        return res.status(400).json({ message: "Invalid project ID" });
+      }
+      const projectAccess = await getProjectAccess(projectId, req.user);
+      if (!projectAccess) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      if (!projectAccess.canRead && req.user.role !== "admin") {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      baseUserFilter = { projectId: projectAccess.project._id, deletedAt: null };
+    } else if (workspaceId) {
+      const wsAccess = await getWorkspaceAccess(workspaceId, req.user);
+      if (!wsAccess) {
+        return res.status(404).json({ message: "Workspace not found" });
+      }
+      if (!wsAccess.canRead && req.user.role !== "admin") {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      const accessibleProjects = await getAccessibleProjectsForWorkspace(
+        wsAccess.workspace._id,
+        req.user,
+      );
+      baseUserFilter = {
+        workspaceId: wsAccess.workspace._id,
+        projectId: { $in: accessibleProjects.map((p) => p._id) },
+        deletedAt: null,
+      };
+    } else {
+      baseUserFilter =
+        req.user.role === "admin"
+          ? { deletedAt: null }
+          : {
+              deletedAt: null,
+              $or: [{ assignedTo: req.user._id }, { createdBy: req.user._id }],
+            };
+    }
 
     const listFilter = {
       ...baseUserFilter,
       ...filter,
     };
 
-    const sortCriteria = ignorePinned
-      ? { createdAt: -1, _id: -1 }
-      : { isPinned: -1, createdAt: -1, _id: -1 };
+    const sortCriteria = projectId
+      ? { order: 1, createdAt: -1, _id: -1 }
+      : ignorePinned
+        ? { createdAt: -1, _id: -1 }
+        : { isPinned: -1, createdAt: -1, _id: -1 };
 
-    let tasks = await Task.find(listFilter)
-      .sort(sortCriteria)
-      .skip(skip)
-      .limit(limit)
+    let taskQuery = Task.find(listFilter).sort(sortCriteria);
+    if (!fetchAll) {
+      taskQuery = taskQuery.skip(skip).limit(limit);
+    }
+    let tasks = await taskQuery
       .populate("assignedTo", "username email profileImageUrl role")
-      .populate("createdBy", "username email profileImageUrl role");
+      .populate("createdBy", "username email profileImageUrl role")
+      .populate("projectId", "name key icon workspaceId")
+      .populate("reviewerId", "username email")
+      .populate("qaAssigneeId", "username email");
 
-    const totalFilteredTasks = await Task.countDocuments(listFilter);
+    const [totalFilteredTasks, pointsAgg] = await Promise.all([
+      Task.countDocuments(listFilter),
+      Task.aggregate([
+        { $match: listFilter },
+        {
+          $group: {
+            _id: null,
+            totalStoryPoints: { $sum: { $ifNull: ["$storyPoints", 0] } },
+          },
+        },
+      ]),
+    ]);
+    const totalStoryPoints = pointsAgg[0]?.totalStoryPoints || 0;
 
     // Add completed todoChecklist count to each task
     tasks = tasks.map((task) => {
@@ -259,11 +400,15 @@ export const getTasks = async (req, res) => {
         completed: completedTasks,
         overdue: overdueTasks,
       },
+      totals: {
+        totalTasks: totalFilteredTasks,
+        totalStoryPoints,
+      },
       pagination: {
         currentPage: page,
-        totalPages: Math.ceil(totalFilteredTasks / limit),
+        totalPages: fetchAll ? 1 : Math.ceil(totalFilteredTasks / limit),
         totalTasks: totalFilteredTasks,
-        limit,
+        limit: fetchAll ? totalFilteredTasks : limit,
       },
     });
   } catch (error) {
@@ -282,18 +427,15 @@ export const getTaskById = async (req, res) => {
 
     const task = await Task.findById(req.params.id)
       .populate("assignedTo", "username email profileImageUrl role")
-      .populate("createdBy", "username email profileImageUrl role");
+      .populate("createdBy", "username email profileImageUrl role")
+      .populate("projectId", "name key icon workspaceId");
     if (!task) {
       return res.status(404).json({ message: "Task not found" });
     }
 
-    // Check permission: admin, assigned user, or task creator
-    const isAdmin = req.user.role === "admin";
-    const isAssigned = isTaskAssignedToUser(task.assignedTo, req.user._id);
-    const creatorId = task.createdBy?._id || task.createdBy;
-    const isCreator = creatorId.toString() === req.user._id.toString();
-
-    if (!isAdmin && !isAssigned && !isCreator) {
+    // Check permission: project RBAC (when scoped to project) or legacy admin/assigned/creator
+    const access = await canUserAccessTask(task, req.user);
+    if (!access.allowed) {
       return res.status(403).json({ message: "Access denied" });
     }
 
@@ -317,7 +459,59 @@ export const createTask = async (req, res) => {
       assignedTo,
       attachments,
       todoChecklist,
+      projectId,
+      issueType,
+      labels,
+      parentId,
+      sprintId,
+      storyPoints,
+      severity,
+      acceptanceCriteria,
+      isBlocked,
+      blockedReason,
+      rejectionReason,
+      reviewerId,
+      qaAssigneeId,
     } = req.body;
+
+    if (issueType !== undefined && !VALID_ISSUE_TYPES.includes(issueType)) {
+      return res.status(400).json({
+        message: `issueType must be one of: ${VALID_ISSUE_TYPES.join(", ")}`,
+      });
+    }
+
+    let normalizedLabels = [];
+    if (labels !== undefined) {
+      const labelResult = normalizeLabels(labels);
+      if (labelResult.error) {
+        return res.status(400).json({ message: labelResult.error });
+      }
+      normalizedLabels = labelResult.normalized;
+    }
+
+    if (parentId !== undefined && parentId !== null && !isValidObjectId(parentId)) {
+      return res.status(400).json({ message: "Invalid parentId" });
+    }
+
+    // Optional project scoping with RBAC check
+    let resolvedProjectId = null;
+    let resolvedWorkspaceId = null;
+    if (projectId !== undefined && projectId !== null && projectId !== "") {
+      if (!isValidObjectId(projectId)) {
+        return res.status(400).json({ message: "Invalid project ID" });
+      }
+      const projectAccess = await getProjectAccess(projectId, req.user);
+      if (!projectAccess) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      if (!projectAccess.canWrite) {
+        return res.status(403).json({
+          message: "Access denied. Viewers cannot create tasks in this project.",
+        });
+      }
+      resolvedProjectId = projectAccess.project._id;
+      resolvedWorkspaceId = projectAccess.project.workspaceId;
+    }
 
     // Validate title
     if (!title || typeof title !== "string" || title.trim().length === 0) {
@@ -466,6 +660,24 @@ export const createTask = async (req, res) => {
       }
     }
 
+    let generatedIssueKey = null;
+    let initialOrder = 0;
+    if (resolvedProjectId) {
+      const updatedProject = await Project.findByIdAndUpdate(
+        resolvedProjectId,
+        { $inc: { issueCounter: 1 } },
+        { returnDocument: "after" },
+      );
+      if (updatedProject) {
+        generatedIssueKey = `${updatedProject.key}-${updatedProject.issueCounter}`;
+      }
+      initialOrder = await Task.countDocuments({
+        projectId: resolvedProjectId,
+        status: initialStatus,
+        deletedAt: null,
+      });
+    }
+
     const task = await Task.create({
       title: title.trim(),
       description: description?.trim(),
@@ -478,6 +690,26 @@ export const createTask = async (req, res) => {
       attachments: normalizedAttachments,
       progress: initialProgress,
       status: initialStatus,
+      projectId: resolvedProjectId,
+      workspaceId: resolvedWorkspaceId,
+      issueKey: generatedIssueKey,
+      issueType: issueType || "Task",
+      labels: normalizedLabels,
+      order: initialOrder,
+      parentId: parentId || null,
+      sprintId: sprintId && isValidObjectId(sprintId) ? sprintId : null,
+      storyPoints:
+        typeof storyPoints === "number" && storyPoints >= 0 && storyPoints <= 100
+          ? storyPoints
+          : null,
+    });
+
+    await logActivity({
+      taskId: task._id,
+      projectId: resolvedProjectId,
+      actorId: req.user._id,
+      action: "created",
+      toValue: task.issueKey || task.title,
     });
 
     // Create notifications for creation
@@ -522,12 +754,9 @@ export const updateTask = async (req, res) => {
       return res.status(404).json({ message: "Task not found" });
     }
 
-    // Check permission: admin or task creator
-    const isAdmin = req.user.role === "admin";
-    const creatorId = task.createdBy?._id || task.createdBy;
-    const isCreator = creatorId.toString() === req.user._id.toString();
-
-    if (!isAdmin && !isCreator) {
+    // Check permission: admin, project admin, or task creator
+    const access = await canUserAccessTask(task, req.user);
+    if (!access.canAdmin) {
       return res.status(403).json({
         message: "Access denied. You can only edit tasks you created.",
       });
@@ -543,7 +772,33 @@ export const updateTask = async (req, res) => {
       attachments,
       todoChecklist,
       status,
+      issueType,
+      labels,
+      sprintId,
+      storyPoints,
+      severity,
+      acceptanceCriteria,
+      isBlocked,
+      blockedReason,
+      rejectionReason,
+      reviewerId,
+      qaAssigneeId,
     } = req.body;
+
+    if (issueType !== undefined && !VALID_ISSUE_TYPES.includes(issueType)) {
+      return res.status(400).json({
+        message: `issueType must be one of: ${VALID_ISSUE_TYPES.join(", ")}`,
+      });
+    }
+
+    let normalizedLabels;
+    if (labels !== undefined) {
+      const labelResult = normalizeLabels(labels);
+      if (labelResult.error) {
+        return res.status(400).json({ message: labelResult.error });
+      }
+      normalizedLabels = labelResult.normalized;
+    }
 
     // Reject if user tries to update status directly (use updateTaskStatus endpoint instead)
     if (status !== undefined) {
@@ -686,18 +941,109 @@ export const updateTask = async (req, res) => {
       normalizedTodoChecklist = checklistValidation.normalized;
     }
 
-    if (title !== undefined) task.title = title.trim();
+    const activityEntries = [];
+    if (title !== undefined && title.trim() !== task.title) {
+      activityEntries.push({
+        taskId: task._id,
+        projectId: task.projectId,
+        actorId: req.user._id,
+        action: "title_changed",
+        field: "title",
+        fromValue: task.title,
+        toValue: title.trim(),
+      });
+      task.title = title.trim();
+    }
     if (description !== undefined) task.description = description.trim();
-    if (priority !== undefined) task.priority = priority;
+    if (priority !== undefined && priority !== task.priority) {
+      activityEntries.push({
+        taskId: task._id,
+        projectId: task.projectId,
+        actorId: req.user._id,
+        action: "priority_changed",
+        field: "priority",
+        fromValue: task.priority,
+        toValue: priority,
+      });
+      task.priority = priority;
+    }
+    if (issueType !== undefined && issueType !== task.issueType) {
+      activityEntries.push({
+        taskId: task._id,
+        projectId: task.projectId,
+        actorId: req.user._id,
+        action: "type_changed",
+        field: "issueType",
+        fromValue: task.issueType,
+        toValue: issueType,
+      });
+      task.issueType = issueType;
+    }
+    if (normalizedLabels !== undefined) {
+      activityEntries.push({
+        taskId: task._id,
+        projectId: task.projectId,
+        actorId: req.user._id,
+        action: "labels_changed",
+        field: "labels",
+        fromValue: task.labels || [],
+        toValue: normalizedLabels,
+      });
+      task.labels = normalizedLabels;
+    }
     if (startDate !== undefined) task.startDate = startDate;
     if (dueDate !== undefined) task.dueDate = dueDate;
+    if (sprintId !== undefined) {
+      task.sprintId = sprintId && isValidObjectId(sprintId) ? sprintId : null;
+    }
+    if (storyPoints !== undefined) {
+      task.storyPoints =
+        storyPoints === null || storyPoints === ""
+          ? null
+          : Math.min(100, Math.max(0, Number(storyPoints) || 0));
+    }
+    if (severity !== undefined && VALID_SEVERITIES.includes(severity)) {
+      task.severity = severity;
+    }
+    if (acceptanceCriteria !== undefined && typeof acceptanceCriteria === "string") {
+      task.acceptanceCriteria = acceptanceCriteria.trim().slice(0, 2000);
+    }
+    if (isBlocked !== undefined) {
+      const nextBlocked = Boolean(isBlocked);
+      if (nextBlocked !== task.isBlocked) {
+        activityEntries.push({
+          taskId: task._id,
+          projectId: task.projectId,
+          actorId: req.user._id,
+          action: "blocked_changed",
+          field: "isBlocked",
+          fromValue: task.isBlocked,
+          toValue: nextBlocked,
+        });
+      }
+      task.isBlocked = nextBlocked;
+    }
+    if (blockedReason !== undefined && typeof blockedReason === "string") {
+      task.blockedReason = blockedReason.trim().slice(0, 500);
+    }
+    if (rejectionReason !== undefined && typeof rejectionReason === "string") {
+      task.rejectionReason = rejectionReason.trim().slice(0, 500);
+    }
+    if (reviewerId !== undefined) {
+      task.reviewerId =
+        reviewerId && isValidObjectId(reviewerId) ? reviewerId : null;
+    }
+    if (qaAssigneeId !== undefined) {
+      task.qaAssigneeId =
+        qaAssigneeId && isValidObjectId(qaAssigneeId) ? qaAssigneeId : null;
+    }
     if (normalizedAssignedTo !== undefined)
       task.assignedTo = normalizedAssignedTo;
     if (attachments !== undefined) task.attachments = normalizedAttachments;
     if (todoChecklist !== undefined) {
       task.todoChecklist = normalizedTodoChecklist;
 
-      // Automatically recalculate progress and status when todoChecklist changes
+      // Automatically recalculate progress when todoChecklist changes
       const completedCount = normalizedTodoChecklist.filter(
         (item) => item.completed,
       ).length;
@@ -706,17 +1052,23 @@ export const updateTask = async (req, res) => {
           ? Math.round((completedCount / normalizedTodoChecklist.length) * 100)
           : 0;
 
-      // Automatically update status based on progress
-      if (task.progress === 100) {
-        task.status = "Completed";
-      } else if (task.progress > 0 && task.progress < 100) {
-        task.status = "In-Progress";
-      } else {
-        task.status = "Pending";
+      // Decouple checklist from workflow status for project-scoped issues;
+      // preserve legacy auto-sync only for standalone tasks without projectId
+      if (!task.projectId) {
+        if (task.progress === 100) {
+          task.status = "Completed";
+        } else if (task.progress > 0 && task.progress < 100) {
+          task.status = "In-Progress";
+        } else {
+          task.status = "Pending";
+        }
       }
     }
 
     const updatedTask = await task.save();
+    if (activityEntries.length > 0) {
+      await logActivities(activityEntries);
+    }
     await syncTaskChat(task._id);
 
     // Create notifications for update
@@ -760,12 +1112,9 @@ export const deleteTask = async (req, res) => {
       return res.status(404).json({ message: "Task not found" });
     }
 
-    // Check permission: admin or task creator
-    const isAdmin = req.user.role === "admin";
-    const creatorId = task.createdBy?._id || task.createdBy;
-    const isCreator = creatorId.toString() === req.user._id.toString();
-
-    if (!isAdmin && !isCreator) {
+    // Check permission: admin, project admin, or task creator
+    const access = await canUserAccessTask(task, req.user);
+    if (!access.canAdmin) {
       return res.status(403).json({
         message: "Access denied. You can only delete tasks you created.",
       });
@@ -822,18 +1171,19 @@ export const updateTaskStatus = async (req, res) => {
       return res.status(404).json({ message: "Task not found" });
     }
 
-    // Check permission: admin, assigned user, or task creator
-    const isAdmin = req.user.role === "admin";
-    const isAssigned = isTaskAssignedToUser(task.assignedTo, req.user._id);
-    const creatorId = task.createdBy?._id || task.createdBy;
-    const isCreator = creatorId.toString() === req.user._id.toString();
-
-    if (!isAdmin && !isAssigned && !isCreator) {
+    // Check permission: project write access, admin, assigned user, or task creator
+    const statusAccess = await canUserAccessTask(task, req.user);
+    if (!statusAccess.canWrite) {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    // If task has NO checklist items, allow free status change
-    if (!task.todoChecklist || task.todoChecklist.length === 0) {
+    const previousStatus = task.status;
+
+    if (task.projectId) {
+      // Project-scoped issue: workflow status is decoupled from checklist progress
+      task.status = status;
+    } else if (!task.todoChecklist || task.todoChecklist.length === 0) {
+      // Legacy task with NO checklist items: allow free status change
       task.status = status;
       if (status === "Completed") {
         task.progress = 100;
@@ -843,14 +1193,12 @@ export const updateTaskStatus = async (req, res) => {
         task.progress = 0;
       }
     } else {
-      // Task has checklist items
+      // Legacy task with checklist items
       if (status === "Completed") {
-        // When switching to Completed: mark all checklist items as true
         task.todoChecklist.forEach((item) => (item.completed = true));
         task.progress = 100;
         task.status = status;
       } else {
-        // Prevent contradicting checklist state
         const completedCount = task.todoChecklist.filter(
           (item) => item.completed,
         ).length;
@@ -873,6 +1221,18 @@ export const updateTaskStatus = async (req, res) => {
 
     await task.save();
     await syncTaskChat(task._id);
+
+    if (previousStatus !== task.status) {
+      await logActivity({
+        taskId: task._id,
+        projectId: task.projectId,
+        actorId: req.user._id,
+        action: "status_changed",
+        field: "status",
+        fromValue: previousStatus,
+        toValue: task.status,
+      });
+    }
 
     const notifyUsers = [
       ...new Set([
@@ -926,13 +1286,9 @@ export const updateTaskChecklist = async (req, res) => {
       return res.status(404).json({ message: "Task not found" });
     }
 
-    // Check permission: admin, assigned user, or task creator
-    const isAdmin = req.user.role === "admin";
-    const isAssigned = isTaskAssignedToUser(task.assignedTo, req.user._id);
-    const creatorId = task.createdBy?._id || task.createdBy;
-    const isCreator = creatorId.toString() === req.user._id.toString();
-
-    if (!isAdmin && !isAssigned && !isCreator) {
+    // Check permission: project write access, admin, assigned user, or task creator
+    const checklistAccess = await canUserAccessTask(task, req.user);
+    if (!checklistAccess.canWrite) {
       return res.status(403).json({ message: "Access denied" });
     }
 
@@ -947,18 +1303,28 @@ export const updateTaskChecklist = async (req, res) => {
         ? Math.round((completedCount / normalizedTodoChecklist.length) * 100)
         : 0;
 
-    // If all checklist items are completed, automatically set task status to Completed
-    if (task.progress === 100) {
-      task.status = "Completed";
-    }
-    // If some checklist items are completed but not 100%, set status to In-Progress
-    else if (task.progress > 0 && task.progress < 100) {
-      task.status = "In-Progress";
-    } else {
-      task.status = "Pending";
+    // Decouple checklist progress from workflow status for project issues;
+    // preserve legacy auto-sync only for tasks without projectId
+    if (!task.projectId) {
+      if (task.progress === 100) {
+        task.status = "Completed";
+      } else if (task.progress > 0 && task.progress < 100) {
+        task.status = "In-Progress";
+      } else {
+        task.status = "Pending";
+      }
     }
     await task.save();
     await syncTaskChat(task._id);
+
+    await logActivity({
+      taskId: task._id,
+      projectId: task.projectId,
+      actorId: req.user._id,
+      action: "checklist_updated",
+      field: "progress",
+      toValue: `${task.progress}%`,
+    });
 
     const notifyUsers = [
       ...new Set([
@@ -1264,6 +1630,159 @@ export const togglePinTask = async (req, res) => {
   }
 };
 
+// @desc   Move task on Kanban board (update status and/or order)
+// @route  PATCH /api/tasks/:id/move
+// @access Private
+export const moveTask = async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid task ID" });
+    }
+
+    const { status, order, sprintId, rejectionReason, isBlocked, blockedReason } =
+      req.body;
+    if (status !== undefined && !VALID_STATUSES.includes(status)) {
+      return res.status(400).json({
+        message: `Status must be one of: ${VALID_STATUSES.join(", ")}`,
+      });
+    }
+    if (order !== undefined && (typeof order !== "number" || Number.isNaN(order))) {
+      return res.status(400).json({ message: "order must be a number" });
+    }
+
+    const task = await Task.findById(req.params.id);
+    if (!task) {
+      return res.status(404).json({ message: "Task not found" });
+    }
+
+    const access = await canUserAccessTask(task, req.user);
+    if (!access.canWrite) {
+      return res.status(403).json({ message: "Access denied" });
+    }
+
+    const previousStatus = task.status;
+    if (status !== undefined) task.status = status;
+    if (order !== undefined) task.order = order;
+    if (sprintId !== undefined) {
+      task.sprintId = sprintId && isValidObjectId(sprintId) ? sprintId : null;
+    }
+    if (typeof rejectionReason === "string" && rejectionReason.trim()) {
+      task.rejectionReason = rejectionReason.trim().slice(0, 500);
+    }
+    if (isBlocked !== undefined) task.isBlocked = Boolean(isBlocked);
+    if (typeof blockedReason === "string") {
+      task.blockedReason = blockedReason.trim().slice(0, 500);
+    }
+
+    await task.save();
+    await syncTaskChat(task._id);
+
+    if (previousStatus !== task.status) {
+      await logActivity({
+        taskId: task._id,
+        projectId: task.projectId,
+        actorId: req.user._id,
+        action: rejectionReason ? "rejected_to_dev" : "status_changed",
+        field: "status",
+        fromValue: previousStatus,
+        toValue: rejectionReason
+          ? `${task.status} (${rejectionReason.trim().slice(0, 120)})`
+          : task.status,
+      });
+    }
+
+    res.json({ message: "Task moved successfully", task });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+};
+
+// @desc   Get activity history for a task
+// @route  GET /api/tasks/:id/activity
+// @access Private
+export const getTaskActivity = async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid task ID" });
+    }
+
+    const task = await Task.findById(req.params.id);
+    if (!task) {
+      return res.status(404).json({ message: "Task not found" });
+    }
+
+    const access = await canUserAccessTask(task, req.user);
+    if (!access.allowed) {
+      return res.status(403).json({ message: "Access denied" });
+    }
+
+    const activities = await getTaskActivities(task._id);
+    res.json({ activities });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+};
+
+// @desc   Server-side search across tasks the user is allowed to view
+// @route  GET /api/tasks/search
+// @access Private
+export const searchTasks = async (req, res) => {
+  try {
+    const q =
+      typeof req.query.q === "string"
+        ? req.query.q.trim().slice(0, MAX_SEARCH_QUERY_LEN)
+        : "";
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 15, 1), 50);
+
+    if (!q) {
+      return res.json({ tasks: [] });
+    }
+
+    const regex = new RegExp(escapeRegex(q), "i");
+    const searchCondition = {
+      $or: [
+        { title: regex },
+        { issueKey: regex },
+        { description: regex },
+        { labels: regex },
+      ],
+    };
+
+    let accessCondition;
+    if (req.user.role === "admin") {
+      accessCondition = { deletedAt: null };
+    } else {
+      const accessibleProjectIds = await getAllAccessibleProjectIds(req.user);
+      accessCondition = {
+        deletedAt: null,
+        $or: [
+          { projectId: null, assignedTo: req.user._id },
+          { projectId: null, createdBy: req.user._id },
+          ...(accessibleProjectIds.length > 0
+            ? [{ projectId: { $in: accessibleProjectIds } }]
+            : []),
+        ],
+      };
+    }
+
+    const tasks = await Task.find({
+      $and: [accessCondition, searchCondition],
+    })
+      .sort({ updatedAt: -1 })
+      .limit(limit)
+      .populate("projectId", "name key icon workspaceId")
+      .populate("workspaceId", "name slug")
+      .select(
+        "title issueKey issueType status priority labels projectId workspaceId updatedAt",
+      )
+      .lean();
+
+    res.json({ tasks });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+};
+
 export default {
   getTasks,
   getTaskById,
@@ -1275,4 +1794,7 @@ export default {
   getDashboardData,
   getUserDashboardData,
   togglePinTask,
+  moveTask,
+  getTaskActivity,
+  searchTasks,
 };

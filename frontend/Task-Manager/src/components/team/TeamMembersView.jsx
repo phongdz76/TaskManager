@@ -3,6 +3,7 @@ import { FaSearch, FaSpinner, FaUser } from "react-icons/fa";
 import DashboardLayout from "../layouts/DashboardLayout";
 import axiosInstance from "../../utils/axiosInstance";
 import { API_PATHS } from "../../utils/apiPaths";
+import { getAppLanguage } from "../../utils/appLanguage";
 import toast from "react-hot-toast";
 import Pagination from "../Pagination";
 import useUserAuth from "../../hooks/useUserAuth";
@@ -45,6 +46,18 @@ const TeamMemberAvatar = ({ imageUrl, username }) => {
 };
 
 const PAGE_LIMIT = 10;
+const CHAT_LABELS = {
+  en: {
+    message: "Message",
+    opening: "Opening...",
+    openError: "Could not open the conversation.",
+  },
+  vi: {
+    message: "Nhắn tin",
+    opening: "Đang mở...",
+    openError: "Không thể mở cuộc trò chuyện.",
+  },
+};
 
 export default function TeamMembersView({ activeMenu, subtitle }) {
   useUserAuth();
@@ -58,6 +71,8 @@ export default function TeamMembersView({ activeMenu, subtitle }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [openingChat, setOpeningChat] = useState(null);
+  const [language] = useState(getAppLanguage);
+  const chatLabels = CHAT_LABELS[language];
 
   const handleMessageMember = async (memberId) => {
     setOpeningChat(memberId);
@@ -73,9 +88,7 @@ export default function TeamMembersView({ activeMenu, subtitle }) {
         chat.openWindow(conversation.id);
       }
     } catch (error) {
-      toast.error(
-        error?.response?.data?.message || "Không thể mở cuộc trò chuyện.",
-      );
+      toast.error(error?.response?.data?.message || chatLabels.openError);
     } finally {
       setOpeningChat(null);
     }
@@ -234,11 +247,15 @@ export default function TeamMembersView({ activeMenu, subtitle }) {
                   {chat && member._id !== (user?._id || user?.id) && (
                     <button
                       type="button"
+                      lang={language}
+                      translate="no"
                       disabled={openingChat !== null}
                       onClick={() => handleMessageMember(member._id)}
-                      className="mt-4 w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-600 hover:bg-blue-100 disabled:opacity-50 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-400"
+                      className="notranslate mt-4 w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-600 hover:bg-blue-100 disabled:opacity-50 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-400"
                     >
-                      {openingChat === member._id ? "Đang mở..." : "Nhắn tin"}
+                      {openingChat === member._id
+                        ? chatLabels.opening
+                        : chatLabels.message}
                     </button>
                   )}
                 </div>

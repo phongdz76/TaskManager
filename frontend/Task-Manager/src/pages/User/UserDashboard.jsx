@@ -30,6 +30,14 @@ import moment from "moment";
 import Pagination from "../../components/Pagination";
 import PageContainer from "../../components/common/PageContainer";
 import PageLoader from "../../components/common/PageLoader";
+import RecentProjectsSection from "../../components/workspace/RecentProjectsSection";
+import {
+  JIRA_PRIORITY_BADGE_BASE,
+  JIRA_PRIORITY_STYLES,
+  JIRA_STATUS_STYLES,
+  getPriorityLabel,
+  getStatusLabel,
+} from "../../utils/taskBadge";
 
 const SummaryCard = ({ title, value, icon, bgColor, textColor }) => (
   <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-[0_2px_10px_rgba(0,0,0,0.04)] border border-gray-100 dark:border-slate-700 flex items-center justify-between hover:shadow-lg transition-shadow duration-300">
@@ -246,6 +254,8 @@ export default function UserDashboard() {
               />
             </div>
 
+            <RecentProjectsSection />
+
             {/* Charts Section */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8">
               {/* Task Distribution Pie Chart */}
@@ -402,7 +412,7 @@ export default function UserDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {dashboardData.recentTasks?.length > 0 ? (
+                    {dashboardData?.recentTasks?.length > 0 ? (
                       dashboardData.recentTasks.map((task) => (
                         <tr
                           key={task._id}
@@ -423,31 +433,34 @@ export default function UserDashboard() {
                                 handleUpdateTaskStatus(task._id, e.target.value)
                               }
                               disabled={updatingTaskId === task._id}
-                              className={`appearance-none px-2.5 py-1 rounded-full text-xs font-medium border outline-none transition-colors ${
-                                STATUS_STYLES[task.status] ||
-                                "bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"
+                              className={`notranslate appearance-none px-2.5 py-1 rounded text-xs font-semibold border outline-none transition-colors ${
+                                JIRA_STATUS_STYLES[task.status] ||
+                                "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"
                               } ${
                                 updatingTaskId === task._id
                                   ? "cursor-wait opacity-70"
                                   : "cursor-pointer"
                               }`}
                             >
-                              <option value="Pending">Pending</option>
-                              <option value="In-Progress">In Progress</option>
-                              <option value="Completed">Completed</option>
+                              <option value="Pending">
+                                {getStatusLabel("Pending")}
+                              </option>
+                              <option value="In-Progress">
+                                {getStatusLabel("In-Progress")}
+                              </option>
+                              <option value="Completed">
+                                {getStatusLabel("Completed")}
+                              </option>
                             </select>
                           </td>
                           <td className="py-4 px-4 align-top">
                             <span
-                              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${
-                                task.priority === "Low"
-                                  ? "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-700/50"
-                                  : task.priority === "Medium"
-                                    ? "bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-700/50"
-                                    : "bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-700/50"
+                              className={`${JIRA_PRIORITY_BADGE_BASE} ${
+                                JIRA_PRIORITY_STYLES[task.priority] ||
+                                "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-slate-700"
                               }`}
                             >
-                              {task.priority}
+                              {getPriorityLabel(task.priority)}
                             </span>
                           </td>
                           <td className="py-4 px-4 align-top text-sm text-gray-500 dark:text-gray-400 font-medium">
